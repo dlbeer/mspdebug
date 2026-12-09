@@ -243,7 +243,13 @@ static int run_set_pc(char *buf)
 	return device_setregs(regs);
 }
 
-static int run_final_status(struct gdb_data *data)
+/* Signal numbers in stop replies. GDB uses its own numbering here, not
+ * the host's.
+ */
+#define GDB_SIGNAL_INT		2
+#define GDB_SIGNAL_TRAP		5
+
+static int run_final_status(struct gdb_data *data, int sig)
 {
 	address_t regs[DEVICE_NUM_REGS];
 	int i;
@@ -252,7 +258,7 @@ static int run_final_status(struct gdb_data *data)
 		return gdb_send(data, "E00");
 
 	gdb_packet_start(data);
-	gdb_printf(data, "T05");
+	gdb_printf(data, "T%02x", sig);
 	for (i = 0; i < 16; i++) {
 		address_t value = regs[i];
 		int j;
@@ -280,11 +286,13 @@ static int single_step(struct gdb_data *data, char *buf)
 	    device_ctl(DEVICE_CTL_STEP) < 0)
 		return gdb_send(data, "E00");
 
-	return run_final_status(data);
+	return run_final_status(data, GDB_SIGNAL_TRAP);
 }
 
 static int run(struct gdb_data *data, char *buf)
 {
+	int sig = GDB_SIGNAL_TRAP;
+
 	printc("Running\n");
 
 	if (run_set_pc(buf) < 0 ||
@@ -302,8 +310,10 @@ static int run(struct gdb_data *data, char *buf)
 			goto out;
 		}
 
-		if (status == DEVICE_STATUS_INTR)
+		if (status == DEVICE_STATUS_INTR) {
+			sig = GDB_SIGNAL_INT;
 			goto out;
+		}
 
 		while (gdb_peek(data, 0)) {
 			int c = gdb_getc(data);
@@ -313,6 +323,7 @@ static int run(struct gdb_data *data, char *buf)
 
 			if (c == 3) {
 				printc("Interrupted by gdb\n");
+				sig = GDB_SIGNAL_INT;
 				goto out;
 			}
 		}
@@ -322,7 +333,8 @@ static int run(struct gdb_data *data, char *buf)
 	if (device_ctl(DEVICE_CTL_HALT) < 0)
 		return gdb_send(data, "E00");
 
-	return run_final_status(data);
+	/* An interrupted target is reported with SIGINT, as GDB expects */
+	return run_final_status(data, sig);
 }
 
 static int set_breakpoint(struct gdb_data *data, int enable, char *buf)
@@ -404,7 +416,7 @@ static int run_program(struct gdb_data *data)
 	if (device_ctl(DEVICE_CTL_RESET) < 0)
 		return gdb_send(data, "E00");
 
-	return run_final_status(data);
+	return run_final_status(data, GDB_SIGNAL_TRAP);
 }
 
 static int kill_program(void)
@@ -438,7 +450,7 @@ static int process_gdb_command(struct gdb_data *data, char *buf)
 #endif
 	switch (buf[0]) {
 	case '?': /* Return target halt reason */
-		return run_final_status(data);
+		return run_final_status(data, GDB_SIGNAL_TRAP);
 
 	case 'z':
 	case 'Z':
