@@ -278,7 +278,7 @@ static int single_step(struct gdb_data *data, char *buf)
 
 	if (run_set_pc(buf) < 0 ||
 	    device_ctl(DEVICE_CTL_STEP) < 0)
-		gdb_send(data, "E00");
+		return gdb_send(data, "E00");
 
 	return run_final_status(data);
 }
