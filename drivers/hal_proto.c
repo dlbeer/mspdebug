@@ -178,6 +178,7 @@ static int execute(struct hal_proto *p, uint8_t fid,
 		   const uint8_t *data, int len, int quiet)
 {
 	uint8_t fdata[HAL_MAX_PAYLOAD];
+	const uint8_t ref_id = p->ref_id;
 
 	if (len + 2 > HAL_MAX_PAYLOAD) {
 		printc_err("hal_proto_execute: fid 0x%02x: payload too big: %d\n",
@@ -201,6 +202,12 @@ static int execute(struct hal_proto *p, uint8_t fid,
 		if (r < 0)
 			goto fail;
 
+		/* Skip stale replies, e.g. the second acknowledgement
+		 * the eZ-FET lite v3.12 sends after writing to RAM.
+		 */
+		if ((p->ref & 0x7f) != ref_id)
+			continue;
+
 		if ((p->type == HAL_PROTO_TYPE_EXCEPTION) && (r >= 2)) {
 			if (quiet)
 				return -1;
@@ -222,7 +229,7 @@ static int execute(struct hal_proto *p, uint8_t fid,
 			goto fail;
 
 		p->length += r;
-	} while (p->ref & 0x80);
+	} while ((p->ref & 0x7f) != ref_id || (p->ref & 0x80));
 
 	return 0;
 
