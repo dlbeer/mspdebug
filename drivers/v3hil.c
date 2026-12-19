@@ -821,11 +821,12 @@ int v3hil_erase(struct v3hil *h, address_t segment)
 		if (flash->banks)
 			bank_size /= flash->banks;
 
-		for (i = flash->banks; i >= 0; i--) {
+		/* 0xa504 is FWKEY | MERAS: erase the bank containing addr */
+		for (i = flash->banks; i > 0; i--) {
 			dbg_printc("Erase bank %d\n", i);
 
 			if (call_erase(h, ram, f,
-				flash->offset + i * bank_size - 2, 0xa502) < 0)
+				flash->offset + i * bank_size - 2, 0xa504) < 0)
 				return -1;
 		}
 	} else {
