@@ -650,6 +650,8 @@ static int write_flash(struct v3hil *h, address_t addr,
 	const struct chipinfo_funclet *f = h->chip->v3_write;
 	uint8_t data[256];
 	uint16_t avail;
+	address_t head;
+	address_t len;
 
 	if (!ram)
 		return -1;
@@ -666,8 +668,16 @@ static int write_flash(struct v3hil *h, address_t addr,
 	if (upload_funclet(h, ram, f) < 0)
 		return -1;
 
-	if (size > 128)
-		size = 128;
+	/* Some funclets (e.g. the one for the MSP430F5xx) program the flash
+	 * in long-word (32 bit) mode and consume two words per iteration.
+	 * Extend the write to 32 bit alignment, padding with 0xff. This
+	 * does not change the contents of the padded bytes, as programming
+	 * can only clear bits.
+	 */
+	head = addr & 3;
+	if (size > 128 - head)
+		size = 128 - head;
+	len = (head + size + 3) & ~(address_t)3;
 
 	avail = ram->size - f->code_size * 2;
 	if (avail > f->max_payload)
@@ -677,20 +687,21 @@ static int write_flash(struct v3hil *h, address_t addr,
 	w16le(data + 2, avail);
 	w16le(data + 4, ram->offset + f->entry_point);
 
-	w32le(data + 6, addr);
-	w32le(data + 10, size >> 1);
+	w32le(data + 6, addr - head);
+	w32le(data + 10, len >> 1);
 	w32le(data + 14, 0);
 	/* If FPERM_LOCKED_FLASH is set, info A is UNLOCKED */
 	w16le(data + 16, (opdb_read_fperm() & FPERM_LOCKED_FLASH) ?
 			0xa548 : 0xa508);
 	w16le(data + 18, h->cal.cal0);
 	w16le(data + 20, h->cal.cal1);
-	memcpy(data + 22, mem, size);
+	memset(data + 22, 0xff, len);
+	memcpy(data + 22 + head, mem, size);
 
 	dbg_printc("exec write flash funclet\n");
 	if (hal_proto_execute(&h->hal,
 		    map_fid(h, HAL_PROTO_FID_EXECUTE_FUNCLET),
-		    data, size + 22) < 0) {
+		    data, len + 22) < 0) {
 		printc_err("v3hil: failed to program %d bytes at 0x%04x\n",
 			   size, addr);
 		return -1;
