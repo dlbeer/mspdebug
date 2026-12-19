@@ -220,4 +220,11 @@ int hal_proto_receive(struct hal_proto *p, uint8_t *buf, int max_len);
 int hal_proto_execute(struct hal_proto *p, uint8_t fid,
 		      const uint8_t *data, int len);
 
+/* Same as hal_proto_execute(), but a HAL exception reported by the FET
+ * is not printed. Use this for commands that are expected to fail with
+ * some firmware versions.
+ */
+int hal_proto_execute_quiet(struct hal_proto *p, uint8_t fid,
+			    const uint8_t *data, int len);
+
 #endif

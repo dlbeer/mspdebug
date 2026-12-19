@@ -174,8 +174,8 @@ int hal_proto_receive(struct hal_proto *p, uint8_t *buf, int max_len)
 	return len;
 }
 
-int hal_proto_execute(struct hal_proto *p, uint8_t fid,
-		      const uint8_t *data, int len)
+static int execute(struct hal_proto *p, uint8_t fid,
+		   const uint8_t *data, int len, int quiet)
 {
 	uint8_t fdata[HAL_MAX_PAYLOAD];
 
@@ -202,6 +202,8 @@ int hal_proto_execute(struct hal_proto *p, uint8_t fid,
 			goto fail;
 
 		if ((p->type == HAL_PROTO_TYPE_EXCEPTION) && (r >= 2)) {
+			if (quiet)
+				return -1;
 			printc_err("hal_proto_execute: fid 0x%02x: HAL exception: 0x%04x\n",
 				   fid, LE_WORD(p->payload, p->length));
 			goto fail;
@@ -227,4 +229,16 @@ int hal_proto_execute(struct hal_proto *p, uint8_t fid,
 fail:
 	printc_err("hal_proto_execute: fid: 0x%02x: failed\n", fid);
 	return -1;
+}
+
+int hal_proto_execute(struct hal_proto *p, uint8_t fid,
+		      const uint8_t *data, int len)
+{
+	return execute(p, fid, data, len, 0);
+}
+
+int hal_proto_execute_quiet(struct hal_proto *p, uint8_t fid,
+			    const uint8_t *data, int len)
+{
+	return execute(p, fid, data, len, 1);
 }

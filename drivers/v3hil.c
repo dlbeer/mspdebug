@@ -1030,6 +1030,25 @@ static int set_param(struct v3hil *fet, hal_proto_config_t cfg,
 	return 0;
 }
 
+/* Set a parameter not supported by every FET firmware, e.g. the eZ-FET
+ * lite rejects HAL_PROTO_CONFIG_NO_BSL. Failing is not an error here.
+ */
+static void set_param_optional(struct v3hil *fet, hal_proto_config_t cfg,
+			       uint32_t value)
+{
+	uint8_t data[8] = {0};
+
+	w32le(data + 4, value);
+	data[0] = cfg;
+
+	dbg_printc("Set optional param 0x%02x to 0x%08x\n", cfg, value);
+	if (hal_proto_execute_quiet(&fet->hal,
+				    map_ver(fet, HAL_PROTO_FID_CONFIGURE),
+				    data, 8) < 0)
+		printc_dbg("v3hil: could not set optional param 0x%02x, "
+			   "ignoring\n", cfg);
+}
+
 static int idproc_89(struct v3hil *fet, uint32_t id_data_addr,
 		     struct chipinfo_id *id)
 {
@@ -1203,7 +1222,7 @@ int v3hil_identify(struct v3hil *fet)
 	    set_param(fet, HAL_PROTO_CONFIG_POWER_TESTREG3V_MASK, 0) < 0 ||
 	    set_param(fet, HAL_PROTO_CONFIG_ALT_ROM_ADDR_FOR_CPU_READ, 0) < 0)
 		return -1;
-	set_param(fet, HAL_PROTO_CONFIG_NO_BSL, 0); /* is allowed to fail */
+	set_param_optional(fet, HAL_PROTO_CONFIG_NO_BSL, 0);
 
 	printc_dbg("Check JTAG fuse...\n");
 	if (hal_proto_execute(&fet->hal, map_ver(fet, HAL_PROTO_FID_IS_JTAG_FUSE_BLOWN),
@@ -1285,9 +1304,9 @@ int v3hil_configure(struct v3hil *fet)
 		      (fet->chip->features &
 		       CHIPINFO_FEATURE_1337) ? 1 : 0) < 0)
 		return -1;
-	/* is allowed to fail */
-	set_param(fet, HAL_PROTO_CONFIG_NO_BSL,
-		  (fet->chip->features & CHIPINFO_FEATURE_NO_BSL) ? 1 : 0);
+	set_param_optional(fet, HAL_PROTO_CONFIG_NO_BSL,
+			   (fet->chip->features & CHIPINFO_FEATURE_NO_BSL) ?
+			   1 : 0);
 
 	return 0;
 }
