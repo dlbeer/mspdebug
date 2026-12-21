@@ -246,6 +246,13 @@ static int open_interface(struct cdc_acm_transport *tr,
 		return -1;
 	}
 
+	/* The CDC control requests are sent to interface 0 */
+	if (tr->int_number != 0 && usb_claim_interface(tr->handle, 0) < 0) {
+		pr_error(__FILE__": can't claim control interface");
+		usb_close(tr->handle);
+		return -1;
+	}
+
 	return 0;
 }
 
