@@ -133,7 +133,7 @@ static int fet3_setregs(device_t dev_base, const address_t *regs)
 	struct fet3 *fet = (struct fet3 *)dev_base;
 
 	memcpy(fet->hil.regs, regs, sizeof(fet->hil.regs));
-	return -1;
+	return 0;
 }
 
 static int fet3_getregs(device_t dev_base, address_t *regs)
