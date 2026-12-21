@@ -1010,13 +1010,8 @@ static int set_param(struct v3hil *fet, hal_proto_config_t cfg,
 		     uint32_t value)
 {
 	uint8_t data[8] = {0};
-	int i;
 
-	for (i = 0; i < 4; i++) {
-		data[i + 4] = value;
-		value >>= 8;
-	}
-
+	w32le(data + 4, value);
 	data[0] = cfg;
 
 	dbg_printc("Set param 0x%02x to 0x%08x\n", cfg, value);
