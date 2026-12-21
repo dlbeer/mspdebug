@@ -37,6 +37,8 @@ struct chipinfo_id {
 	uint16_t	ver_id;
 	uint16_t	ver_sub_id;
 	uint8_t		revision;
+	/* If non-zero, revisions from revision up to this one match */
+	uint8_t		max_revision;
 	uint8_t		fab;
 	uint16_t	self;
 	uint8_t		config;
