@@ -36,6 +36,7 @@
 #include "ctrlc.h"
 
 static int register_bytes;
+static int extended_mode;
 
 /************************************************************************
  * GDB server
@@ -398,6 +399,25 @@ static int restart_program(struct gdb_data *data)
 	return gdb_send(data, "OK");
 }
 
+static int run_program(struct gdb_data *data)
+{
+	if (device_ctl(DEVICE_CTL_RESET) < 0)
+		return gdb_send(data, "E00");
+
+	return run_final_status(data);
+}
+
+static int kill_program(void)
+{
+	/* In extended mode, GDB expects no reply and the connection to stay
+	 * open */
+	if (!extended_mode)
+		return -1;
+
+	device_ctl(DEVICE_CTL_HALT);
+	return 0;
+}
+
 static int gdb_send_empty_threadlist(struct gdb_data *data)
 {
 	return gdb_send(data, "<?xml version=\"1.0\"?><threads></threads>");
@@ -423,6 +443,15 @@ static int process_gdb_command(struct gdb_data *data, char *buf)
 	case 'z':
 	case 'Z':
 		return set_breakpoint(data, buf[0] == 'Z', buf + 1);
+
+	case '!': /* Enable extended mode */
+		extended_mode = 1;
+		return gdb_send(data, "OK");
+
+	case 'v':
+		if (!strncmp(buf, "vRun;", 5))
+			return run_program(data);
+		break;
 
 	case 'r': /* Restart */
 	case 'R':
@@ -463,7 +492,7 @@ static int process_gdb_command(struct gdb_data *data, char *buf)
 	case 's': /* Single step */
 		return single_step(data, buf + 1);
 	case 'k': /* kill */
-		return -1;
+		return kill_program();
 	}
 
 #ifdef DEBUG_GDB
@@ -540,6 +569,7 @@ static int gdb_server(int port)
 	       inet_ntoa(addr.sin_addr), htons(addr.sin_port));
 
 	register_bytes = 2;
+	extended_mode = 0;
 	gdb_init(&data, client);
 
 	/* Put the hardware breakpoint setting into a known state. */
