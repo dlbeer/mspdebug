@@ -29,8 +29,13 @@ static int is_match(const struct chipinfo_id *a,
 		return 0;
 	if ((a->ver_sub_id ^ b->ver_sub_id) & mask->ver_sub_id)
 		return 0;
-	if ((a->revision ^ b->revision) & mask->revision)
+	if (a->max_revision) {
+		if (b->revision < a->revision ||
+		    b->revision > a->max_revision)
+			return 0;
+	} else if ((a->revision ^ b->revision) & mask->revision) {
 		return 0;
+	}
 	if ((a->fab ^ b->fab) & mask->fab)
 		return 0;
 	if ((a->self ^ b->self) & mask->self)
