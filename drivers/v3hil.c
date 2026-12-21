@@ -1130,11 +1130,41 @@ static int idproc_9x(struct v3hil *fet, uint32_t dev_id_ptr,
 	return 0;
 }
 
+static int get_device_id_ptr(struct v3hil *fet, uint32_t *ptr)
+{
+	if (hal_proto_execute(&fet->hal,
+			      map_ver(fet, HAL_PROTO_FID_GET_DEVICE_ID_PTR),
+			      NULL, 0) < 0)
+		return -1;
+
+#ifdef DEBUG_V3HIL
+	dbg_printc("len: %d\n", fet->hal.length);
+	printc_dbg("v3hil: IDPtr:");
+	for (int i = 0; i < fet->hal.length; i++)
+		printc_dbg(" %02x", fet->hal.payload[i]);
+	printc_dbg("\n");
+#endif
+
+	if (fet->hal.length < 10) {
+		printc_err("v3hil: short reply: %d\n", fet->hal.length);
+		return -1;
+	}
+
+	*ptr = r32le(fet->hal.payload);
+	if (*ptr == 0) {
+		/* welp sometimes it's this instead (JTAG ID == 0x89?) */
+		*ptr = r32le(fet->hal.payload + 4);
+	}
+
+	return 0;
+}
+
 int v3hil_identify(struct v3hil *fet)
 {
 	struct chipinfo_id id;
 	uint32_t dev_id_ptr;
 	uint32_t id_data_addr;
+	bool have_id_ptr = true;
 	int i;
 
 	printc_dbg("Fetching JTAG ID...\n");
@@ -1147,39 +1177,12 @@ int v3hil_identify(struct v3hil *fet)
 		printc_dbg(" %02x", fet->hal.payload[i]);
 	printc_dbg("\n");
 
-	if (fet->hal.length < 12) {
-		if (fet->hal.length == 2) {
-			fet->jtag_id = fet->hal.payload[0];
-
-			if (hal_proto_execute(&fet->hal, map_ver(fet, HAL_PROTO_FID_GET_DEVICE_ID_PTR),
-						  NULL, 0) < 0)
-				return -1;
-
-#ifdef DEBUG_V3HIL
-			dbg_printc("len: %d\n", fet->hal.length);
-			printc_dbg("v3hil: IDPtr:");
-			for (i = 0; i < fet->hal.length; i++)
-				printc_dbg(" %02x", fet->hal.payload[i]);
-			printc_dbg("\n");
-#endif
-
-			if (fet->hal.length < 10) {
-				printc_err("v3hil: short reply: %d\n", fet->hal.length);
-				return -1;
-			} else {
-				dev_id_ptr = r32le(fet->hal.payload + 0);
-
-				if (dev_id_ptr == 0) {
-					/* welp sometimes it's this instead (JTAG ID == 0x89?) */
-					dev_id_ptr = r32le(fet->hal.payload + 4);
-				}
-
-				id_data_addr = dev_id_ptr; /* idk */
-			}
-		} else {
-			printc_err("v3hil: short reply: %d\n", fet->hal.length);
-			return -1;
-		}
+	if (fet->hal.length == 2) {
+		fet->jtag_id = fet->hal.payload[0];
+		have_id_ptr = false;
+	} else if (fet->hal.length < 12) {
+		printc_err("v3hil: short reply: %d\n", fet->hal.length);
+		return -1;
 	} else {
 		/* Byte at 0 is JTAG ID. 0x91, 0x95, 0x99 means CPUxV2. 0x89
 		 * means old CPU.
@@ -1217,6 +1220,12 @@ int v3hil_identify(struct v3hil *fet)
 	printc_dbg("Sync JTAG...\n");
 	if (v3hil_sync(fet) < 0)
 		return -1;
+
+	if (!have_id_ptr) {
+		if (get_device_id_ptr(fet, &dev_id_ptr) < 0)
+			return -1;
+		id_data_addr = dev_id_ptr; /* idk */
+	}
 
 	if (fet->jtag_id == 0x89) {
 		if (idproc_89(fet, id_data_addr, &id) < 0)
