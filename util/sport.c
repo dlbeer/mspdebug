@@ -266,50 +266,69 @@ int sport_set_modem(sport_t s, int bits)
 static int xfer_wait(sport_t s, LPOVERLAPPED ovl)
 {
 	DWORD result = 0;
+	DWORD r;
+	DWORD err;
 
-	ResetEvent(ctrlc_win32_event());
+	r = WaitForSingleObject(ovl->hEvent, TIMEOUT_S * 1000);
 
-	while (!GetOverlappedResult(s, ovl, &result, FALSE)) {
-		DWORD r;
+	if (r != WAIT_OBJECT_0) {
+		err = (r == WAIT_TIMEOUT) ?
+		      WAIT_TIMEOUT : GetLastError();
 
-		if (GetLastError() != ERROR_IO_INCOMPLETE)
-			return -1;
-
-		if (ctrlc_check()) {
-			CancelIo(s);
-			SetLastError(ERROR_OPERATION_ABORTED);
-			return -1;
-		}
-
-		r = WaitForSingleObject(ctrlc_win32_event(), TIMEOUT_S * 1000);
-		if (r == WAIT_TIMEOUT) {
-			CancelIo(s);
-			SetLastError(WAIT_TIMEOUT);
-			return -1;
-		}
+		CancelIo(s);
+		GetOverlappedResult(s, ovl, &result, TRUE);
+		SetLastError(err);
+		return -1;
 	}
 
-	return result;
+	if (!GetOverlappedResult(s, ovl, &result, FALSE))
+		return -1;
+
+	return (int)result;
+}
+
+static int sport_xfer(sport_t s, void *data, int len, int writing)
+{
+	OVERLAPPED ovl = {0};
+	DWORD result = 0;
+	DWORD err;
+	BOOL ok;
+	int ret;
+
+	ovl.hEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
+
+	if (!ovl.hEvent)
+		return -1;
+
+	if (writing)
+		ok = WriteFile(s, data, len, &result, &ovl);
+	else
+		ok = ReadFile(s, data, len, &result, &ovl);
+
+	if (ok)
+		ret = (int)result;
+	else if (GetLastError() == ERROR_IO_PENDING)
+		ret = xfer_wait(s, &ovl);
+	else
+		ret = -1;
+
+	err = GetLastError();
+	CloseHandle(ovl.hEvent);
+
+	if (ret < 0)
+		SetLastError(err);
+
+	return ret;
 }
 
 int sport_read(sport_t s, uint8_t *data, int len)
 {
-	OVERLAPPED ovl = {0};
-
-	ovl.hEvent = ctrlc_win32_event();
-
-	ReadFile(s, (void *)data, len, NULL, &ovl);
-	return xfer_wait(s, &ovl);
+	return sport_xfer(s, data, len, 0);
 }
 
 int sport_write(sport_t s, const uint8_t *data, int len)
 {
-	OVERLAPPED ovl = {0};
-
-	ovl.hEvent = ctrlc_win32_event();
-
-	WriteFile(s, (void *)data, len, NULL, &ovl);
-	return xfer_wait(s, &ovl);
+	return sport_xfer(s, (void *)data, len, 1);
 }
 
 #endif
