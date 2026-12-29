@@ -286,12 +286,12 @@ static int refresh_bps(struct tilib_device *dev)
 
 			case DEVICE_BPTYPE_READ:
 				load_complex(&param, bp->addr,
-					     BP_READ_DMA);
+					     BP_NO_FETCH_READ);
 				break;
 
 			case DEVICE_BPTYPE_WRITE:
 				load_complex(&param, bp->addr,
-					     BP_WRITE_DMA);
+					     BP_NO_FETCH_WRITE);
 				break;
 			}
 		} else if (!dev->bp_handles[i]) {
